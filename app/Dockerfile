@@ -13,7 +13,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
 # ---------- Stage 2: small runtime image ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 
 # Numeric non-root user: Kubernetes "runAsNonRoot" can only verify a numeric UID
 RUN groupadd --system --gid 10001 app \
