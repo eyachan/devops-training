@@ -1,0 +1,6 @@
+apiVersion: v2
+name: task-api
+description: Task API + PostgreSQL for the DevOps lab
+type: application
+version: 0.1.0        # chart version: bump when templates change
+appVersion: "0.1.0"   # app version: informational

@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: task-api-config
+  namespace: lab-raw
+data:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tasks
+  CHAOS_ENABLED: "true"

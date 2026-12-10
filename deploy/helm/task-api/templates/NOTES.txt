@@ -1,0 +1,14 @@
+Task API is deploying in namespace {{ .Release.Namespace }}.
+
+Watch the pods:
+  kubectl -n {{ .Release.Namespace }} get pods -w
+
+{{- if eq .Values.service.type "NodePort" }}
+Then call it (kind maps NodePort {{ .Values.service.nodePort }} to localhost:8080):
+  curl http://localhost:8080/actuator/health
+  curl http://localhost:8080/api/tasks
+{{- else }}
+Then port-forward and call it:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "task-api.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/api/tasks
+{{- end }}

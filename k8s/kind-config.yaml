@@ -1,0 +1,14 @@
+# Phase 5: local Kubernetes cluster with 1 control plane + 1 worker
+#   kind create cluster --config k8s/kind-config.yaml
+# NodePort 30080 inside the cluster -> http://localhost:8080 on your laptop
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: devops-lab
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker

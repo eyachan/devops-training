@@ -1,0 +1,72 @@
+{{- if .Values.monitoring.prometheusRule }}
+{{- $ns := .Release.Namespace }}
+{{- $svc := include "task-api.fullname" . }}
+{{- $budget := printf "(1 - %v)" .Values.slo.availabilityTarget }}
+# SLO: {{ .Values.slo.availabilityTarget }} of /api/tasks requests are not 5xx.
+# Multi-window burn-rate alerts, as in the Google SRE Workbook (chapter "Alerting on SLOs").
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $svc }}-slo
+  labels:
+    {{- include "task-api.labels" . | nindent 4 }}
+    release: {{ .Values.monitoring.releaseLabel }}
+spec:
+  groups:
+    - name: task-api-sli
+      rules:
+        {{- range $window := list "5m" "30m" "1h" "6h" }}
+        - record: taskapi:request_errors:ratio_rate{{ $window }}
+          expr: |
+            sum(rate(http_server_requests_seconds_count{namespace="{{ $ns }}", service="{{ $svc }}", uri=~"/api/tasks.*", status=~"5.."}[{{ $window }}]))
+            /
+            sum(rate(http_server_requests_seconds_count{namespace="{{ $ns }}", service="{{ $svc }}", uri=~"/api/tasks.*"}[{{ $window }}]))
+        {{- end }}
+        - record: taskapi:request_latency_seconds:p95_rate5m
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_server_requests_seconds_bucket{namespace="{{ $ns }}", service="{{ $svc }}", uri=~"/api/tasks.*"}[5m])))
+
+    - name: task-api-slo-alerts
+      rules:
+        - alert: TaskApiErrorBudgetFastBurn
+          # 14.4x burn rate = 2 % of a 30-day budget gone in 1 hour
+          expr: |
+            taskapi:request_errors:ratio_rate1h > (14.4 * {{ $budget }})
+            and
+            taskapi:request_errors:ratio_rate5m > (14.4 * {{ $budget }})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Task API is burning its error budget fast"
+            description: "Error ratio over 1h is {{ "{{" }} $value | humanizePercentage {{ "}}" }}. See docs/runbook.md."
+        - alert: TaskApiErrorBudgetSlowBurn
+          # 6x burn rate = 5 % of a 30-day budget gone in 6 hours
+          expr: |
+            taskapi:request_errors:ratio_rate6h > (6 * {{ $budget }})
+            and
+            taskapi:request_errors:ratio_rate30m > (6 * {{ $budget }})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Task API error budget is burning steadily"
+            description: "Error ratio over 6h is {{ "{{" }} $value | humanizePercentage {{ "}}" }}. See docs/runbook.md."
+        - alert: TaskApiHighLatency
+          expr: taskapi:request_latency_seconds:p95_rate5m > {{ .Values.slo.latencyThresholdSeconds }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Task API p95 latency above {{ .Values.slo.latencyThresholdSeconds }}s"
+            description: "p95 latency is {{ "{{" }} $value | humanizeDuration {{ "}}" }}. See docs/runbook.md."
+        - alert: TaskApiDown
+          expr: absent(up{namespace="{{ $ns }}", service="{{ $svc }}"} == 1)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No Task API pod is being scraped successfully"
+            description: "Prometheus cannot scrape any task-api pod in {{ $ns }}. See docs/runbook.md."
+{{- end }}

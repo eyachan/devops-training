@@ -1,0 +1,20 @@
+# Java / Maven
+app/target/
+*.class
+*.log
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Terraform (commit .terraform.lock.hcl, never the state)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+infra/terraform/backend.tf
+
+# Secrets
+.env
+*.env

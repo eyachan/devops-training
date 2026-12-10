@@ -1,0 +1,21 @@
+# Phase 4: local Jenkins on http://localhost:8081
+#   export DOCKER_GID=$(getent group docker | cut -d: -f3)
+#   docker compose -f jenkins/docker-compose.yml up -d --build
+#   docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+services:
+  jenkins:
+    build: .
+    image: devops-lab-jenkins:local
+    container_name: jenkins
+    ports:
+      - "127.0.0.1:8081:8080"
+    # lets the jenkins user use the host's Docker socket
+    group_add:
+      - "${DOCKER_GID:-999}"
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+volumes:
+  jenkins-home:

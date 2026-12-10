@@ -1,0 +1,20 @@
+# Phase 8: fake AWS on your laptop (http://localhost:4566)
+# Since March 2026 LocalStack needs an auth token, even on the free Hobby plan:
+#   1. Sign up at https://app.localstack.cloud (Hobby plan, non-commercial, free)
+#   2. Copy your auth token, then:  export LOCALSTACK_AUTH_TOKEN=...   (or put it in infra/localstack/.env, never in Git)
+#   3. docker compose -f infra/localstack/docker-compose.yml up -d
+#   4. curl -s localhost:4566/_localstack/health | jq
+services:
+  localstack:
+    image: localstack/localstack:latest
+    container_name: localstack
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?Set LOCALSTACK_AUTH_TOKEN first (free Hobby account)}
+    volumes:
+      - localstack-data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  localstack-data:

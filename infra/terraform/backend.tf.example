@@ -1,0 +1,23 @@
+# Phase 8 exercise: move the state from your laptop into an S3 bucket (on LocalStack).
+# 1. aws --endpoint-url=http://localhost:4566 s3 mb s3://devops-lab-tfstate
+# 2. cp backend.tf.example backend.tf
+# 3. terraform init -migrate-state
+terraform {
+  backend "s3" {
+    bucket       = "devops-lab-tfstate"
+    key          = "dev/terraform.tfstate"
+    region       = "eu-west-3"
+    use_lockfile = true # S3-native state locking (Terraform 1.10+), no DynamoDB table needed
+
+    endpoints = {
+      s3 = "http://localhost:4566"
+    }
+    use_path_style              = true
+    access_key                  = "test"
+    secret_key                  = "test"
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+  }
+}

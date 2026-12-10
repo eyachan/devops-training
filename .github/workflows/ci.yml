@@ -1,0 +1,129 @@
+# Phase 3: build -> test -> image -> scan -> push to GHCR -> bump the dev image tag (GitOps)
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    # The deploy job commits values-dev.yaml; ignoring it here avoids an endless loop
+    paths-ignore:
+      - "deploy/helm/task-api/values-dev.yaml"
+      - "docs/**"
+      - "**.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: task-api
+  # Trivy 0.69.4 to 0.69.6 were malicious releases (supply-chain attack, March 2026).
+  # Pin a version you checked on https://github.com/aquasecurity/trivy/releases
+  TRIVY_VERSION: "0.69.3"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Exercise (Phase 3): pin every action below to a full commit SHA instead of a tag
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build and run tests
+        working-directory: app
+        run: mvn -B verify
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: app/target/surefire-reports
+          if-no-files-found: ignore
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.vars.outputs.image }}
+      tag: ${{ steps.vars.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compute image name and tag
+        id: vars
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"   # GHCR needs lowercase
+          echo "image=ghcr.io/${owner}/${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (kept on the runner for scanning)
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          load: true
+          tags: ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image with Trivy (fail on fixable CRITICAL issues)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:${TRIVY_VERSION} image \
+            --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress \
+            "${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}"
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        if: github.event_name == 'push'
+        run: |
+          image="${{ steps.vars.outputs.image }}"
+          tag="${{ steps.vars.outputs.tag }}"
+          docker tag "${image}:${tag}" "${image}:latest"
+          docker push "${image}:${tag}"
+          docker push "${image}:latest"
+
+  deploy-dev:
+    # GitOps: CI never touches the cluster. It only changes Git; Argo CD does the deploy.
+    needs: image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Bump image in Helm dev values
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
+          TAG: ${{ needs.image.outputs.tag }}
+        run: |
+          # yq is preinstalled on GitHub-hosted Ubuntu runners
+          yq -i ".image.repository = strenv(IMAGE) | .image.tag = strenv(TAG)" deploy/helm/task-api/values-dev.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/helm/task-api/values-dev.yaml
+          if git diff --cached --quiet; then
+            echo "Nothing to change"
+          else
+            git commit -m "deploy(dev): task-api ${TAG} [skip ci]"
+            git push
+          fi

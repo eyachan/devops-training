@@ -1,0 +1,27 @@
+# Phase 7: Argo CD keeps the cluster in sync with this repo
+# Replace CHANGE_ME with your GitHub username, then:
+#   kubectl apply -f deploy/argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: task-api-dev
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/CHANGE_ME/devops-lab.git
+    targetRevision: main
+    path: deploy/helm/task-api
+    helm:
+      releaseName: task-api
+      valueFiles:
+        - values-dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: task-api-dev
+  syncPolicy:
+    automated:
+      prune: true      # delete what was removed from Git
+      selfHeal: true   # undo manual kubectl changes
+    syncOptions:
+      - CreateNamespace=true

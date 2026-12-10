@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: task-api
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Fine for a lab. In a real project you would use Flyway or Liquibase migrations.
+      ddl-auto: update
+  # No datasource here on purpose:
+  # - local `mvn spring-boot:run` -> in-memory H2
+  # - Docker / Kubernetes -> SPRING_DATASOURCE_URL, _USERNAME, _PASSWORD env vars -> PostgreSQL
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true   # /actuator/health/liveness and /actuator/health/readiness
+  metrics:
+    distribution:
+      # Publishes histogram buckets so Prometheus can compute p95/p99 latency
+      percentiles-histogram:
+        http.server.requests: true
+
+chaos:
+  enabled: ${CHAOS_ENABLED:true}
