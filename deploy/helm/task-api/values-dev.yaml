@@ -1,13 +1,11 @@
 # Dev environment, deployed by Argo CD.
 # CI (deploy-dev job) rewrites image.repository and image.tag after every push to main.
 image:
-  repository: ghcr.io/CHANGE_ME/task-api
-  tag: latest
-
+  repository: ghcr.io/eyachan/task-api
+  tag: sha-e5ba53d
 service:
   type: NodePort
-  nodePort: 30080   # http://localhost:8080 through k8s/kind-config.yaml
-
+  nodePort: 30080 # http://localhost:8080 through k8s/kind-config.yaml
 monitoring:
   # Switch both to true in Phase 9, after installing kube-prometheus-stack
   serviceMonitor: false
